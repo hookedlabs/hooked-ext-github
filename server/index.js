@@ -1,26 +1,28 @@
 /*
- * The extension's lifecycle (all optional). hooked calls start() when the extension is switched
- * on, stop() when it is switched off, updated or removed: stop() must undo what start() did
- * (timers, watchers, child processes). available() hides the extension where it cannot run.
+ * The GitHub extension's lifecycle.
+ *  - PR watch runs in every process: it only wakes the sessions this process drives, and reads
+ *    `autoPrWatch` on every tick.
+ *  - PR review tags follow `autoPrReviewTag`: started with the service, re-applied in any process
+ *    when that setting changes (a lock file keeps two processes from polling at once).
  */
-import { createStore } from './store.js';
+import { useGithubContext } from './ctx.js';
+import { startPrWatch, stopPrWatch } from './prWatch.js';
+import { applyPrReviewTagSetting, stopPrReviewTags } from './prReviewTags.js';
 
-let timer = null;
+let ctx = null;
 
 export default {
-  start(ctx) {
-    ctx.log('started');
-    // The count next to the page: how many notes there are.
-    ctx.setBadge?.({ count: createStore(ctx.hookedDir).read().length });
-    // Background work goes here. Keep it cheap: it runs inside hooked.
-    timer = setInterval(() => {}, 60_000);
-    timer.unref();
+  start(c) {
+    ctx = c;
+    useGithubContext(c);
+    startPrWatch();
+    if (c.service) applyPrReviewTagSetting(c.hookedSettings());
   },
   stop() {
-    clearInterval(timer);
-    timer = null;
+    stopPrWatch();
+    stopPrReviewTags();
   },
-  available() {
-    return true;
+  on: {
+    'settings:changed': ({ keys }) => { if (keys.includes('autoPrReviewTag')) applyPrReviewTagSetting(ctx.hookedSettings()); },
   },
 };

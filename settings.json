@@ -1,3 +1,4 @@
 {
-  "example.greeting": { "type": "string", "label": "Greeting", "hint": "Shown at the top of the page.", "maxLength": 200, "default": "Hello from an extension", "placeholder": "Hello" }
+  "autoPrWatch": { "type": "bool", "default": false },
+  "autoPrReviewTag": { "type": "bool", "default": true }
 }

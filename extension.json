@@ -1,19 +1,25 @@
 {
-  "id": "example",
-  "label": "Example",
-  "version": "0.1.0",
+  "id": "github",
+  "label": "GitHub",
+  "version": "1.0.0",
   "api": 1,
-  "description": "A starting point for a hooked extension: a page, a setting, a tool and a session menu action.",
-  "icon": "zap",
-  "default": true,
+  "description": "The GitHub page (reviews, your PRs, notifications), PR watches that wake a session, and PR review tags.",
+  "icon": "pr",
+  "default": false,
   "page": {
-    "key": "example",
-    "order": 200
+    "key": "github",
+    "order": 50,
+    "defaultNav": true,
+    "tint": "var(--danger)"
   },
-  "desktop": { "view": "view" },
   "contributes": {
-    "sessionMenu": [
-      { "id": "example-note", "label": "Add a note", "icon": "zap", "post": "note", "when": "any" }
-    ]
+    "tags": [
+      "pr-approved",
+      "pr-changes-requested"
+    ],
+    "settingsSection": {
+      "title": "GitHub",
+      "order": 45
+    }
   }
 }

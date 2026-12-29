@@ -1,84 +1,63 @@
-# hooked extension template
+# GitHub for hooked
 
-A starting point for a [hooked](https://github.com/hookedlabs/hooked) extension that lives in its
-own repository. hooked installs it from git and loads it with no restart.
+A [hooked](https://github.com/hookedlabs/hooked) extension. Install it from the Store tab of the
+Extensions page, or with Install from git and `https://github.com/hookedlabs/hooked-ext-github`.
 
-The template is a small working extension, Example. It has:
+The GitHub page (notifications, assigned issues, your PRs and the ones waiting on your review, the
+open PRs of a repo), PR watches that wake a session, and PR review tags.
 
-- a page in the desktop app, drawn from a declarative view (`server/view.js`),
-- a setting (`settings.json`),
-- a tool for the sessions hooked drives (`tools.cjs`),
-- an action in the session menu (`extension.json`, `contributes.sessionMenu`),
-- background work that starts and stops with the extension (`server/index.js`).
+**What stays in the core**, because the session dock and other core features use it whatever this
+extension says: the request policy (`server/ghClient.js`, also used by worktrees), the link summaries
+of the dock's PR/issue pills (`server/ghMeta.js`, `/api/gh`, GitLab included), and the viewers the
+dock opens with their actions (`server/github.js`: PR/issue detail, diff, Actions runs and logs,
+approve, close; `server/prReview.js`: review in a session).
+Approving or closing a PR drops this extension's page caches through globalThis
+(`hooked.github.overview`, `hooked.github.repoPrs`), so the core never imports the extension.
 
-## Create your extension
+- **PR watch** (`server/prWatch.js`; `watch_pull_request` tool, or the `autoPrWatch` setting for the
+  viewer's open PR a driven session links last) wakes the session with one message about
+  failed/passed checks, no check 15 min after a push, a merge conflict, or comments from anyone but
+  the viewer. News is held while the session works or waits on a question, so the state only
+  advances once it was delivered. A watch ends on merge/close, on `unwatch_pull_request`, or after
+  10 comment-only wakes in a row (bot loops). Watches live in `pr-watches.json`; a process only
+  polls the sessions it drives, so it runs in every process, `npm run live` included.
+- **PR review tags** (`server/prReviewTags.js`, `autoPrReviewTag`): `pr-approved` /
+  `pr-changes-requested` on a session when the review of its PR lands. Ticks every minute on top of
+  `ghMeta.ghViewMany`'s cache; a lock file keeps two processes from polling at once. Started with
+  the service, re-applied in any process when the settings change. The tag names are in
+  `lib/reviewTags.js`, which auto-tagging reads to keep them out of its vocabulary.
+- **The page** (`server/github.js`; native code in the apps): one overview cached
+  90 s (and in `github-overview.json`), PR details fetched by ids in parallel chunks (a search with
+  statusCheckRollup brushes GitHub's 10 s gateway timeout).
+- API: `/api/github` (overview), `/api/github/repo`, `/api/github/notifications`, `/api/pr-watch`.
+- **Through `ctx` only**: GitHub calls go through the core's request policy (`ctx.ghRest`,
+  `ctx.ghGraphql`, `ctx.ghViewMany`, `ctx.headChecks`), the modules share one `ctx` (`server/ctx.js`).
+- **Reserved tags**: `contributes.tags` lists `pr-approved` and `pr-changes-requested`, so tag
+  suggestions (Auto-tags) never propose them. No core file reads this extension any more.
+- **PR review tags follow `autoPrReviewTag`** through the `settings:changed` event.
+- **URLs**: `/api/github`, `/api/github/repo`, `/api/github/notifications` and
+  `/api/github/pr-watch` are this extension's. The dock's viewers (`/api/github/detail`, `diff`, `run`,
+  `approve`, `close`, `review`) are core routes that share the prefix. `/api/pr-watch` is a core
+  forward for sessions launched before the move.
+- **Settings keys** (`autoPrWatch`, `autoPrReviewTag`) are declared in this repository's `settings.json`, with their defaults and
+  validation: hooked's settings carry them only while the extension is on. Switched off, they leave
+  `GET /api/settings`, a write ignores them, and `settings.json` keeps their values for when it is
+  switched on again.
+- **Default tab.** `page.defaultNav` puts the page in the navigation of a fresh install (`navTabs`
+  unset).
 
-1. Click **Use this template** on GitHub, and create the repository in `hookedlabs` (or anywhere).
-2. Clone it, then rename the extension:
-
-   ```bash
-   node scripts/rename.mjs my-extension "My extension"
-   ```
-
-3. Run the tests:
-
-   ```bash
-   npm test
-   ```
-
-4. Load it into a real hooked. `HOOKED_CHECKOUT` is a clone of `hookedlabs/hooked` with its
-   dependencies installed (`npm ci`). The check uses temporary folders only:
-
-   ```bash
-   HOOKED_CHECKOUT=../hooked npm run check
-   ```
-
-5. Replace the notes with what your extension does.
-
-## Install it in hooked
-
-In hooked, open Settings, then Extensions, then Install from git. Type the repository URL. Add
-`#branch` to install another branch than `main`. hooked shows the commit it installed.
-
-While you develop, link the folder instead. hooked then reloads it on demand:
+## Develop
 
 ```bash
-ln -s "$PWD" ~/.claude/hooked/extensions/my-extension
-curl -X POST localhost:4123/api/extensions/reload -H 'Content-Type: application/json' -d '{"id":"my-extension"}'
+npm ci
+HOOKED_CHECKOUT=../hooked npm test   # the tests (vitest)
+HOOKED_CHECKOUT=../hooked npm run check   # loads the extension into a real hooked
 ```
 
-The folder name must be the extension id.
+`HOOKED_CHECKOUT` is a clone of hookedlabs/hooked with its dependencies (`npm ci`): some tests
+drive hooked's own modules (its extension context, auth, settings), the way the extension runs.
+Both default to a folder next to this one.
 
-## Files
+## Versions
 
-| File | What it is |
-|---|---|
-| `extension.json` | The manifest: id, label, version, `api: 1`, page, contributions |
-| `api.js` | The routes, under `/api/<id>` |
-| `server/index.js` | The lifecycle: `start`, `stop`, `available` (all optional) |
-| `server/view.js` | The desktop page as a tree of nodes |
-| `settings.json` | The settings the extension adds to hooked's settings |
-| `tools.cjs` | Tools for the sessions hooked drives |
-| `lib/` | Pure logic, tested with `node --test` |
-| `test/` | Tests. hooked does not load this folder |
-| `scripts/check.mjs` | Loads the extension into a real hooked and calls its routes |
-
-The full contract is in hooked's [docs/extensions.md](https://github.com/hookedlabs/hooked/blob/main/docs/extensions.md).
-
-## Rules
-
-- An extension imports only `node:` modules and its own files. hooked refuses any other import,
-  and it does not install dependencies. If you need a library, bundle it into a file of the
-  extension.
-- The extension runs inside hooked, with access to every session and to the disk. Keep background
-  work cheap, and make `stop()` undo what `start()` did.
-- The desktop page must be a declarative view (`desktop.view`). A native page needs code in the
-  desktop app, which an extension from git cannot bring.
-- Android does not draw declarative views yet: the page shows on the desktop and web apps only.
-- Keep the data of the extension in its own folder under `ctx.hookedDir`.
-
-## CI
-
-`.github/workflows/ci.yml` runs the tests, then loads the extension into hooked's `main` branch.
-It also runs every Monday, so a change in hooked that breaks the extension shows up even when
-the extension does not change.
+A release is a tag `vX.Y.Z` on `main`, with the same version in `extension.json`.
